@@ -1,4 +1,4 @@
-name: Build ModSynth_v8_3_API
+name: Build ModSynth_v8_3_Paste
 
 # Run it from the repository's Actions tab ("Run workflow"), or it runs on every push to main.
 # Each job builds, validates the plugin with pluginval, and uploads the zips (Windows also gets an installer).
@@ -25,14 +25,14 @@ jobs:
         run: |
           Invoke-WebRequest https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Windows.zip -OutFile pluginval.zip
           Expand-Archive pluginval.zip -DestinationPath pluginval
-          ./pluginval/pluginval.exe --strictness-level 5 --validate-in-process "build/ModSynth_v8_3_API_artefacts/Release/VST3/ModSynth_v8_3_API.vst3"
+          ./pluginval/pluginval.exe --strictness-level 5 --validate-in-process "build/ModSynth_v8_3_Paste_artefacts/Release/VST3/ModSynth_v8_3_Paste.vst3"
 
       - name: Package
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path dist | Out-Null
-          Compress-Archive -Path build/ModSynth_v8_3_API_artefacts/Release/VST3/ModSynth_v8_3_API.vst3 -DestinationPath dist/ModSynth_v8_3_API_windows_vst3.zip
-          Compress-Archive -Path build/ModSynth_v8_3_API_artefacts/Release/Standalone/ModSynth_v8_3_API.exe -DestinationPath dist/ModSynth_v8_3_API_windows_standalone.zip
+          Compress-Archive -Path build/ModSynth_v8_3_Paste_artefacts/Release/VST3/ModSynth_v8_3_Paste.vst3 -DestinationPath dist/ModSynth_v8_3_Paste_windows_vst3.zip
+          Compress-Archive -Path build/ModSynth_v8_3_Paste_artefacts/Release/Standalone/ModSynth_v8_3_Paste.exe -DestinationPath dist/ModSynth_v8_3_Paste_windows_standalone.zip
 
       - name: Installer (Inno Setup)
         shell: pwsh
@@ -42,7 +42,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: ModSynth_v8_3_API-windows
+          name: ModSynth_v8_3_Paste-windows
           path: dist/*
 
   macos:
@@ -56,22 +56,28 @@ jobs:
       - name: Build
         run: cmake --build build --config Release --parallel
 
+      - name: Locate build output
+        run: |
+          VST=$(find build -type d -name "ModSynth_v8_3_Paste.vst3" | head -1)
+          echo "ART=$(dirname "$(dirname "$VST")")" >> "$GITHUB_ENV"
+          find build -maxdepth 4 -name "*.vst3" -o -maxdepth 4 -name "*.component" -o -maxdepth 4 -name "*.app"
+
       - name: Validate with pluginval
         continue-on-error: true
         run: |
           curl -L -o pluginval.zip https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_macOS.zip
           unzip -q pluginval.zip
-          pluginval.app/Contents/MacOS/pluginval --strictness-level 5 --validate-in-process "build/ModSynth_v8_3_API_artefacts/Release/VST3/ModSynth_v8_3_API.vst3"
-          pluginval.app/Contents/MacOS/pluginval --strictness-level 5 --validate-in-process "build/ModSynth_v8_3_API_artefacts/Release/AU/ModSynth_v8_3_API.component"
+          pluginval.app/Contents/MacOS/pluginval --strictness-level 5 --validate-in-process "$ART/VST3/ModSynth_v8_3_Paste.vst3"
+          pluginval.app/Contents/MacOS/pluginval --strictness-level 5 --validate-in-process "$ART/AU/ModSynth_v8_3_Paste.component"
 
       - name: Package (ditto keeps the bundles intact)
         run: |
           mkdir dist
-          ditto -c -k --keepParent build/ModSynth_v8_3_API_artefacts/Release/VST3/ModSynth_v8_3_API.vst3 dist/ModSynth_v8_3_API_mac_vst3.zip
-          ditto -c -k --keepParent build/ModSynth_v8_3_API_artefacts/Release/AU/ModSynth_v8_3_API.component dist/ModSynth_v8_3_API_mac_au.zip
-          ditto -c -k --keepParent build/ModSynth_v8_3_API_artefacts/Release/Standalone/ModSynth_v8_3_API.app dist/ModSynth_v8_3_API_mac_standalone.zip
+          ditto -c -k --keepParent "$ART/VST3/ModSynth_v8_3_Paste.vst3" dist/ModSynth_v8_3_Paste_mac_vst3.zip
+          ditto -c -k --keepParent "$ART/AU/ModSynth_v8_3_Paste.component" dist/ModSynth_v8_3_Paste_mac_au.zip
+          ditto -c -k --keepParent "$ART/Standalone/ModSynth_v8_3_Paste.app" dist/ModSynth_v8_3_Paste_mac_standalone.zip
 
       - uses: actions/upload-artifact@v4
         with:
-          name: ModSynth_v8_3_API-macos
+          name: ModSynth_v8_3_Paste-macos
           path: dist/*.zip
