@@ -186,6 +186,8 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
+
       - uses: actions/download-artifact@v4
         with:
           path: files
@@ -198,5 +200,4 @@ jobs:
         run: |
           ls -la files
           test "$(ls files | wc -l)" -eq 4
-          gh release create "$TAG" files/* --repo "$GITHUB_REPOSITORY" --draft --verify-tag --title "ModSynth $TAG" \
-            --notes "Mac: open the .dmg and drag what you need. Windows: run the Setup.exe. API versions need your own Anthropic API key; Paste versions need none."
+          gh release create "$TAG" files/* --repo "$GITHUB_REPOSITORY" --draft --verify-tag --title "ModSynth $TAG" --notes-file RELEASE_NOTES_v9.md
