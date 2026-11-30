@@ -18,7 +18,7 @@ concurrency:
 
 jobs:
   mac:
-    runs-on: macos-latest
+    runs-on: macos-15-intel      # Apple Silicon runners are often full; this one builds the same universal files
     timeout-minutes: 45
     strategy:
       fail-fast: false
