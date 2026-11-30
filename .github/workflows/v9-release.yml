@@ -1,0 +1,202 @@
+name: Build ModSynth v9
+
+# Every push to the v9 branch: one .dmg (Mac) and one Setup.exe (Windows) per version, as downloads on the run page.
+# Pushing a tag such as v9.0: the same, plus a DRAFT release with all four files. Nothing is public until you publish it.
+on:
+  workflow_dispatch:
+  push:
+    branches: [ v9 ]
+    tags: [ 'v9*' ]
+    paths: [ 'ModSynth_v9_API/**', 'ModSynth_v9_Paste/**', '.github/workflows/v9-release.yml' ]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: v9-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        name: [ ModSynth_v9_API, ModSynth_v9_Paste ]
+    defaults:
+      run:
+        working-directory: ${{ matrix.name }}
+    env:
+      NAME: ${{ matrix.name }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure (universal, macOS 10.15 and later)
+        run: cmake -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=10.15 -DCOPY_AFTER_BUILD=OFF
+
+      - name: Build
+        run: cmake --build build --config Release --parallel
+
+      - name: Check that everything was built, for both processors
+        run: |
+          VST=$(find build -type d -name "$NAME.vst3" | head -1)
+          ART=$(dirname "$(dirname "$VST")")
+          echo "ART=$ART" >> "$GITHUB_ENV"
+          for b in "$ART/VST3/$NAME.vst3" "$ART/AU/$NAME.component" "$ART/Standalone/$NAME.app"; do
+            lipo "$b/Contents/MacOS/$NAME" -verify_arch arm64 x86_64
+            codesign --force --deep --sign - "$b"
+            codesign --verify --deep --strict "$b"
+            echo "OK universal: $b"
+          done
+
+      - name: Validate with pluginval
+        id: pluginval
+        continue-on-error: true
+        run: |
+          curl -fL -o pluginval.zip https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_macOS.zip
+          unzip -q pluginval.zip
+          R=0
+          pluginval.app/Contents/MacOS/pluginval --strictness-level 5 --validate-in-process "$ART/VST3/$NAME.vst3" || R=1
+          mkdir -p ~/Library/Audio/Plug-Ins/Components
+          cp -R "$ART/AU/$NAME.component" ~/Library/Audio/Plug-Ins/Components/
+          killall -9 AudioComponentRegistrar || true
+          pluginval.app/Contents/MacOS/pluginval --strictness-level 5 --validate-in-process ~/Library/Audio/Plug-Ins/Components/"$NAME.component" || R=1
+          exit $R
+
+      - name: Validation result
+        run: 'echo "### $NAME (Mac): pluginval ${{ steps.pluginval.outcome }}" >> "$GITHUB_STEP_SUMMARY"'
+
+      - name: Make the .dmg
+        run: |
+          mkdir -p dist dmg
+          ditto "$ART/Standalone/$NAME.app" "dmg/$NAME.app"
+          ditto "$ART/VST3/$NAME.vst3"      "dmg/$NAME.vst3"
+          ditto "$ART/AU/$NAME.component"   "dmg/$NAME.component"
+          ln -s /Applications "dmg/Applications"
+          ln -s /Library/Audio/Plug-Ins/VST3 "dmg/Drop VST3 here"
+          ln -s /Library/Audio/Plug-Ins/Components "dmg/Drop AU component here"
+          cat > "dmg/READ ME.txt" <<EOF
+          Drag what you need:
+            $NAME.app        ->  Applications
+            $NAME.vst3       ->  Drop VST3 here
+            $NAME.component  ->  Drop AU component here   (Logic, GarageBand)
+
+          This build is not notarized by Apple, so macOS may refuse to open it after a download.
+          If it does, run these in Terminal after copying (skip the ones you did not install):
+            xattr -dr com.apple.quarantine "/Applications/$NAME.app"
+            sudo xattr -dr com.apple.quarantine "/Library/Audio/Plug-Ins/VST3/$NAME.vst3"
+            sudo xattr -dr com.apple.quarantine "/Library/Audio/Plug-Ins/Components/$NAME.component"
+          EOF
+          for i in 1 2 3; do      # hdiutil is sometimes briefly "busy" on hosted machines
+            hdiutil create -volname "$NAME" -srcfolder dmg -fs HFS+ -format UDZO -ov "dist/$NAME.dmg" && break
+            sleep 10
+          done
+
+      - name: Test the .dmg
+        run: |
+          hdiutil verify "dist/$NAME.dmg"
+          hdiutil attach "dist/$NAME.dmg" -nobrowse -readonly -mountpoint /tmp/check
+          for f in "$NAME.app" "$NAME.vst3" "$NAME.component"; do
+            codesign --verify --deep --strict "/tmp/check/$f"
+          done
+          ls -la /tmp/check
+          hdiutil detach /tmp/check
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.name }}-mac-dmg
+          path: ${{ matrix.name }}/dist/*.dmg
+          if-no-files-found: error
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        name: [ ModSynth_v9_API, ModSynth_v9_Paste ]
+    defaults:
+      run:
+        working-directory: ${{ matrix.name }}
+        shell: pwsh
+    env:
+      NAME: ${{ matrix.name }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure (C++ runtime built in)
+        run: cmake -B build -A x64 -DCOPY_AFTER_BUILD=OFF -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded
+
+      - name: Build
+        run: cmake --build build --config Release --parallel
+
+      - name: Check that no Visual C++ redistributable is needed
+        run: |
+          $art = "build/${env:NAME}_artefacts/Release"
+          foreach ($f in "$art/Standalone/$env:NAME.exe", "$art/VST3/$env:NAME.vst3/Contents/x86_64-win/$env:NAME.vst3") {
+            $text = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes((Resolve-Path $f)))
+            if ($text -match '(?i)(vcruntime140|msvcp140)[_0-9a-z]*\.dll') { throw "$f needs $($Matches[0])" }
+            "OK self-contained: $f"
+          }
+
+      - name: Validate with pluginval
+        id: pluginval
+        continue-on-error: true
+        run: |
+          Invoke-WebRequest https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Windows.zip -OutFile pluginval.zip
+          Expand-Archive pluginval.zip -DestinationPath pluginval
+          ./pluginval/pluginval.exe --strictness-level 5 --validate-in-process "build/${env:NAME}_artefacts/Release/VST3/$env:NAME.vst3" | Out-Host
+          exit $LASTEXITCODE
+
+      - name: Validation result
+        run: '"### $env:NAME (Windows): pluginval ${{ steps.pluginval.outcome }}" >> $env:GITHUB_STEP_SUMMARY'
+
+      - name: Make the Setup.exe
+        run: |
+          $find = { Get-ChildItem "C:\Program Files (x86)\Inno Setup*\ISCC.exe", "C:\Program Files\Inno Setup*\ISCC.exe" -ErrorAction SilentlyContinue | Select-Object -First 1 }
+          $iscc = & $find
+          if (-not $iscc) { choco install innosetup -y --no-progress; $iscc = & $find }
+          if (-not $iscc) { throw "Inno Setup not found" }
+          & $iscc.FullName installer_windows.iss
+          if ($LASTEXITCODE) { throw "Inno Setup failed" }
+
+      - name: Test the Setup.exe (install, check, uninstall)
+        run: |
+          $p = Start-Process "dist\${env:NAME}_Setup.exe" "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART" -Wait -PassThru
+          if ($p.ExitCode) { throw "Installer exit code $($p.ExitCode)" }
+          $app = "C:\Program Files\$env:NAME"
+          $vst = "C:\Program Files\Common Files\VST3\$env:NAME.vst3\Contents\x86_64-win\$env:NAME.vst3"
+          foreach ($f in "$app\$env:NAME.exe", $vst) { if (-not (Test-Path $f)) { throw "Missing $f" }; "OK installed: $f" }
+          $u = Start-Process "$app\unins000.exe" "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART" -Wait -PassThru
+          if ($u.ExitCode) { throw "Uninstaller exit code $($u.ExitCode)" }
+          Start-Sleep 5
+          if (Test-Path $vst) { throw "Uninstall left the plugin behind" }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.name }}-windows-exe
+          path: ${{ matrix.name }}/dist/*_Setup.exe
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v9')
+    needs: [ mac, windows ]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: files
+          merge-multiple: true
+
+      - name: Create a draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          ls -la files
+          test "$(ls files | wc -l)" -eq 4
+          gh release create "$TAG" files/* --repo "$GITHUB_REPOSITORY" --draft --verify-tag --title "ModSynth $TAG" \
+            --notes "Mac: open the .dmg and drag what you need. Windows: run the Setup.exe. API versions need your own Anthropic API key; Paste versions need none."

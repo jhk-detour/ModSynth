@@ -5,7 +5,7 @@ REM        CMake 3.22+, and Git (CMake downloads JUCE with it).
 REM Optional: Inno Setup 6 (https://jrsoftware.org/isinfo.php) for the installer.
 REM Run this from the ModSynth_v9_API folder, in a normal Command Prompt.
 
-cmake -B build -G "Visual Studio 17 2022" -A x64 -DCOPY_AFTER_BUILD=OFF
+cmake -B build -G "Visual Studio 17 2022" -A x64 -DCOPY_AFTER_BUILD=OFF -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded
 if errorlevel 1 goto :fail
 
 cmake --build build --config Release --parallel
