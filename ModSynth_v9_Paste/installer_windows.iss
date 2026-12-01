@@ -16,6 +16,7 @@ PrivilegesRequired=admin
 UninstallDisplayIcon={app}\ModSynth_v9_Paste.exe
 
 [Files]
+Source: "Fonts\OFL.txt"; DestDir: "{app}"; DestName: "Font license (OFL).txt"; Flags: ignoreversion
 Source: "build\ModSynth_v9_Paste_artefacts\Release\VST3\ModSynth_v9_Paste.vst3\*"; DestDir: "{commoncf64}\VST3\ModSynth_v9_Paste.vst3"; Flags: recursesubdirs createallsubdirs ignoreversion
 Source: "build\ModSynth_v9_Paste_artefacts\Release\Standalone\ModSynth_v9_Paste.exe"; DestDir: "{app}"; Flags: ignoreversion
 

@@ -8,14 +8,7 @@
 
 namespace
 {
-juce::Font font (float size, bool bold = false)
-{
-    auto o = juce::FontOptions (size);
-    return juce::Font (bold ? o.withStyle ("Bold") : o);
-}
-
-// for text that is painted, or looked up each time it is drawn
-juce::Font paintFont (float size, bool bold = false) { return font (size * Lang::textScale(), bold); }
+juce::Font font (float size, bool bold = false) { return UiFont::get (size, bold); }
 
 double nowSeconds() { return juce::Time::getMillisecondCounterHiRes() * 0.001; }
 
@@ -214,7 +207,43 @@ KnobLookAndFeel::KnobLookAndFeel()
 
 juce::Font KnobLookAndFeel::getComboBoxFont (juce::ComboBox&)
 {
-    return paintFont (12.5f);
+    return font (12.5f);
+}
+
+juce::Font KnobLookAndFeel::getTextButtonFont (juce::TextButton&, int) { return font (14.5f); }
+juce::Font KnobLookAndFeel::getPopupMenuFont()           { return font (13.0f); }
+juce::Font KnobLookAndFeel::getAlertWindowTitleFont()    { return font (16.0f, true); }
+juce::Font KnobLookAndFeel::getAlertWindowMessageFont()  { return font (13.5f); }
+juce::Font KnobLookAndFeel::getAlertWindowFont()         { return font (13.0f); }
+
+juce::Font KnobLookAndFeel::getLabelFont (juce::Label& l)
+{
+    return dynamic_cast<juce::Slider*> (l.getParentComponent()) != nullptr ? font (13.0f) : l.getFont();
+}
+
+// a slim arrow, so long names fit
+void KnobLookAndFeel::drawComboBox (juce::Graphics& g, int w, int h, bool, int, int, int, int, juce::ComboBox& box)
+{
+    const auto r = juce::Rectangle<int> (0, 0, w, h).toFloat().reduced (0.5f);
+    g.setColour (box.findColour (juce::ComboBox::backgroundColourId));
+    g.fillRoundedRectangle (r, 3.0f);
+    g.setColour (box.findColour (juce::ComboBox::outlineColourId));
+    g.drawRoundedRectangle (r, 3.0f, 1.0f);
+
+    const float x = (float) w - 11.0f, y = (float) h * 0.5f;
+    juce::Path arrow;
+    arrow.startNewSubPath (x - 4.5f, y - 2.0f);
+    arrow.lineTo (x, y + 2.5f);
+    arrow.lineTo (x + 4.5f, y - 2.0f);
+    g.setColour (box.findColour (juce::ComboBox::arrowColourId).withAlpha (box.isEnabled() ? 0.9f : 0.2f));
+    g.strokePath (arrow, juce::PathStrokeType (1.8f));
+}
+
+void KnobLookAndFeel::positionComboBoxText (juce::ComboBox& box, juce::Label& label)
+{
+    label.setBounds (6, 1, box.getWidth() - 24, box.getHeight() - 2);
+    label.setBorderSize (juce::BorderSize<int> (0));
+    label.setFont (getComboBoxFont (box));
 }
 
 void KnobLookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, int w, int h, float pos,
@@ -291,7 +320,7 @@ void WaveView::paint (juce::Graphics& g)
     if (wave >= 4 && waveRaw < Builtin::firstIndex && src != nullptr)
         title += dot + src->name;
 
-    g.setFont (paintFont (12.0f, true));
+    g.setFont (font (12.0f, true));
     g.setColour (accent);
     g.drawText (title, head, juce::Justification::left);
 
@@ -302,7 +331,7 @@ void WaveView::paint (juce::Graphics& g)
     auto hint = [&] (const juce::String& text)
     {
         g.setColour (Theme::dim);
-        g.setFont (paintFont (12.0f));
+        g.setFont (font (12.0f));
         g.drawText (Lang::t (text), area, juce::Justification::centred);
     };
 
@@ -321,7 +350,7 @@ void WaveView::paint (juce::Graphics& g)
         const float shownPos = live ? livePos : knobPos;
         const int   frame    = juce::roundToInt (shownPos * (float) (src->numFrames - 1)) + 1;
 
-        g.setFont (paintFont (12.0f, true));
+        g.setFont (font (12.0f, true));
         g.setColour (Theme::dim);
         g.drawText (Lang::t ("Frame") + " " + juce::String (frame) + " / " + juce::String (src->numFrames) + dot
                         + juce::String (juce::roundToInt (shownPos * 100.0f)) + " %",
@@ -384,7 +413,7 @@ void WaveView::paint (juce::Graphics& g)
         return;
     }
 
-    g.setFont (paintFont (12.0f, true));
+    g.setFont (font (12.0f, true));
     g.setColour (Theme::dim);
     g.drawText (juce::String ((double) src->sample.size() / src->sampleRate, 2) + " s", head, juce::Justification::right);
 
@@ -489,7 +518,7 @@ void LfoScope::paint (juce::Graphics& g)
     if (shape == 6 && tbl == nullptr)
     {
         g.setColour (Theme::dim);
-        g.setFont (paintFont (12.0f));
+        g.setFont (font (12.0f));
         g.drawText (Lang::t ("Load an audio file to use it as the LFO shape"), area, juce::Justification::centred);
     }
     else
@@ -548,7 +577,7 @@ void LfoScope::paint (juce::Graphics& g)
     auto line2 = top.withY (22).withHeight (14);
     const juce::String arrow = juce::String::fromUTF8 ("\xe2\x86\x92 ");
 
-    g.setFont (paintFont (11.5f, true));
+    g.setFont (font (11.5f, true));
     g.setColour (Theme::dim);
     const juce::String rateText = syncIdx > 0
             ? Lang::t (Sync::names()[syncIdx]) + " @ " + juce::String (proc.viz.bpm.load(), 1) + " BPM (" + juce::String (rate, 2) + " Hz)"
@@ -687,7 +716,7 @@ void MixView::paint (juce::Graphics& g)
 
     // header + legend
     auto head = getLocalBounds().reduced (12, 0).withTrimmedTop (8).removeFromTop (16);
-    g.setFont (paintFont (11.0f, true));
+    g.setFont (font (11.0f, true));
     g.setColour (Theme::dim);
     g.drawText (Lang::t ("OUTPUT MIX"), head, juce::Justification::left);
     auto legend = head.removeFromRight (218);
@@ -719,14 +748,14 @@ void FilterView::paint (juce::Graphics& g)
     auto X  = [&] (float f)  { return area.getX() + std::log10 (f / 20.0f) / 3.0f * area.getWidth(); };
     auto Yd = [&] (float db) { return area.getBottom() - juce::jlimit (0.0f, 1.0f, (db + 30.0f) / 50.0f) * area.getHeight(); };
 
-    g.setFont (paintFont (9.0f));
+    g.setFont (font (9.0f));
     const struct { float f; const char* txt; } marks[] = { { 100.0f, "100" }, { 1000.0f, "1k" }, { 10000.0f, "10k" } };
     for (auto& m : marks)
     {
         g.setColour (Theme::grid);
         g.drawVerticalLine ((int) X (m.f), area.getY(), area.getBottom());
         g.setColour (Theme::dim);
-        g.drawText (m.txt, juce::Rectangle<float> (X (m.f) - 14.0f, area.getBottom() + 1.0f, 28.0f, 12.0f),
+        g.drawText (m.txt, juce::Rectangle<float> (X (m.f) - 14.0f, area.getBottom() + 1.0f, 28.0f, 13.0f),
                     juce::Justification::centred);
     }
     g.setColour (Theme::grid);
@@ -771,7 +800,7 @@ void FilterView::paint (juce::Graphics& g)
     g.fillEllipse (cx - 4.0f, cyDot - 4.0f, 8.0f, 8.0f);
 
     auto head = getLocalBounds().reduced (12, 0).withTrimmedTop (8).removeFromTop (16);
-    g.setFont (paintFont (11.0f, true));
+    g.setFont (font (11.0f, true));
     g.setColour (Theme::dim);
     static const char* const typeNames[] = { "LOW-PASS 12", "LOW-PASS 24", "HIGH-PASS", "BAND-PASS", "NOTCH" };
     g.drawText (Lang::t (typeNames[fType]) + (f2Type > 0 ? "  +  " + Lang::t ("FILTER 2") : juce::String()), head, juce::Justification::left);
@@ -815,7 +844,7 @@ void EnvScope::paint (juce::Graphics& g)
         g.drawDashedLine (juce::Line<float> (x, area.getY(), x, area.getBottom()), dashes, 2, 1.0f);
     g.drawHorizontalLine ((int) area.getBottom(), area.getX(), area.getRight());
 
-    g.setFont (paintFont (10.0f, true));
+    g.setFont (font (10.0f, true));
     g.setColour (Theme::dim);
     const float xs[] = { x0, x1, x2, x3, x4 };
     const char* letters[] = { "A", "D", "S", "R" };
@@ -866,7 +895,7 @@ void EnvScope::paint (juce::Graphics& g)
     auto top   = getLocalBounds().reduced (12, 0);
     auto line1 = top.withY (8).withHeight (14);
 
-    g.setFont (paintFont (11.5f, true));
+    g.setFont (font (11.5f, true));
     g.setColour (Theme::dim);
     g.drawText ("A " + fmtTime (a) + "   D " + fmtTime (d) + "   S " + juce::String (juce::roundToInt (s * 100.0f))
                     + " %   R " + fmtTime (r), line1, juce::Justification::left);
@@ -984,11 +1013,15 @@ void FxView::paint (juce::Graphics& g)
         }
 
         g.setColour (Theme::dim);
-        g.setFont (paintFont (11.0f));
+        g.setFont (font (11.0f));
         g.drawText (juce::String (juce::roundToInt (dt)) + " ms", area.toNearestInt(), juce::Justification::topRight);
     }
     else if (kind == Kind::Chorus)
     {
+        g.setColour (Theme::dim);
+        g.setFont (font (11.0f));
+        g.drawText (Lang::t ("L / R delay modulation"), area.toNearestInt(), juce::Justification::topRight);
+        area.removeFromTop (18.0f);              // the curves stay below the words
         const float rate = P ("chRate"), depth = P ("chDepth"), mixv = P ("chMix");
         const auto t = (double) juce::Time::getMillisecondCounterHiRes() * 0.001;
         g.setColour (Theme::grid);
@@ -1009,12 +1042,13 @@ void FxView::paint (juce::Graphics& g)
         g.strokePath (a, juce::PathStrokeType (2.0f));
         g.setColour (Theme::osc2.withAlpha (0.4f + 0.6f * mixv));
         g.strokePath (c, juce::PathStrokeType (2.0f));
-        g.setColour (Theme::dim);
-        g.setFont (paintFont (11.0f));
-        g.drawText (Lang::t ("L / R delay modulation"), area.toNearestInt(), juce::Justification::topRight);
     }
     else if (kind == Kind::Phaser)
     {
+        g.setColour (Theme::dim);
+        g.setFont (font (11.0f));
+        g.drawText (Lang::t ("notches sweep between the faint curves"), area.toNearestInt(), juce::Justification::topRight);
+        area.removeFromTop (18.0f);              // the curves stay below the words
         const float depth = P ("phDepth"), mixv = P ("phMix"), fbk = P ("phFeedback");
         const float sr = 44100.0f;
         auto X  = [&] (float f)  { return area.getX() + std::log10 (f / 20.0f) / 3.0f * area.getWidth(); };
@@ -1049,9 +1083,6 @@ void FxView::paint (juce::Graphics& g)
             g.strokePath (p, juce::PathStrokeType (k == 1 ? 2.2f : 1.2f));
         }
         (void) X;
-        g.setColour (Theme::dim);
-        g.setFont (paintFont (11.0f));
-        g.drawText (Lang::t ("notches sweep between the faint curves"), area.toNearestInt(), juce::Justification::topRight);
     }
     else if (kind == Kind::Eq)
     {
@@ -1112,7 +1143,7 @@ void FxView::paint (juce::Graphics& g)
         g.setColour (Theme::lfo);
         g.strokePath (env, juce::PathStrokeType (2.0f));
         g.setColour (Theme::dim);
-        g.setFont (paintFont (11.0f));
+        g.setFont (font (11.0f));
         g.drawText (Lang::f ("tail ~ %1 s", { juce::String (tau, 1) }), area.toNearestInt(), juce::Justification::topRight);
     }
 }
@@ -1128,7 +1159,7 @@ WheelComp::WheelComp (std::atomic<float>& v, bool bi, const juce::String& n, juc
 juce::Rectangle<float> WheelComp::track() const
 {
     auto b = getLocalBounds().toFloat();
-    b.removeFromBottom (16.0f);
+    b.removeFromBottom (24.0f);
     return b.reduced (6.0f, 4.0f);
 }
 
@@ -1173,8 +1204,8 @@ void WheelComp::paint (juce::Graphics& g)
     g.drawHorizontalLine ((int) y, thumb.getX() + 4.0f, thumb.getRight() - 4.0f);
 
     g.setColour (Theme::dim);
-    g.setFont (paintFont (11.0f, true));
-    g.drawText (Lang::t (Lang::korean() && name == "MOD" ? juce::String ("WHEEL") : name), getLocalBounds().removeFromBottom (16), juce::Justification::centred);
+    g.setFont (font (11.0f, true));
+    g.drawText (Lang::t (Lang::korean() && name == "MOD" ? juce::String ("WHEEL") : name), getLocalBounds().removeFromBottom (18), juce::Justification::centred);
 }
 
 //==============================================================================
@@ -1191,7 +1222,7 @@ KnobComp::KnobComp (juce::AudioProcessorValueTreeState& apvts, const juce::Strin
     const auto english = slider.textFromValueFunction;          // set by the attachment
     if (english != nullptr)
         slider.textFromValueFunction = [english] (double v) { return Lang::t (english (v)); };
-    slider.setTextBoxStyle (juce::Slider::TextBoxBelow, false, 80, 18);
+    slider.setTextBoxStyle (juce::Slider::TextBoxBelow, false, 80, 21);
     slider.setRotaryParameters (juce::MathConstants<float>::pi * 1.2f,
                                 juce::MathConstants<float>::pi * 2.8f, true);
     slider.setColour (juce::Slider::rotarySliderFillColourId, accent);
@@ -1199,13 +1230,14 @@ KnobComp::KnobComp (juce::AudioProcessorValueTreeState& apvts, const juce::Strin
     label.setText (name, juce::dontSendNotification);
     label.setJustificationType (juce::Justification::centred);
     label.setFont (font (12.0f, true));
+    label.setBorderSize (juce::BorderSize<int> (0));
     label.setColour (juce::Label::textColourId, Theme::dim);
 }
 
 void KnobComp::resized()
 {
     auto b = getLocalBounds();
-    label.setBounds (b.removeFromTop (16));
+    label.setBounds (b.removeFromTop (20));
     slider.setBounds (b);
 }
 
@@ -1222,6 +1254,7 @@ ChoiceComp::ChoiceComp (juce::AudioProcessorValueTreeState& apvts, const juce::S
     label.setText (name, juce::dontSendNotification);
     label.setJustificationType (juce::Justification::centred);
     label.setFont (font (12.0f, true));
+    label.setBorderSize (juce::BorderSize<int> (0));
     label.setColour (juce::Label::textColourId, Theme::dim);
 }
 
@@ -1256,10 +1289,12 @@ SourceComp::SourceComp (ModSynthAudioProcessor& p, Kind k, int oscIndex,
 
     fileLabel.setJustificationType (juce::Justification::centred);
     fileLabel.setFont (font (11.0f));
+    fileLabel.setMinimumHorizontalScale (1.0f);
+    fileLabel.setBorderSize (juce::BorderSize<int> (0));
     fileLabel.setColour (juce::Label::textColourId, Theme::dim);
     Lang::dynamic (fileLabel);
-    fileLabel.setText (Lang::t ("drop audio file here"), juce::dontSendNotification);
-    shownName = Lang::t ("drop audio file here");
+    fileLabel.setText (Lang::t ("or drop a file"), juce::dontSendNotification);
+    shownName = Lang::t ("or drop a file");
 
     loadButton.onClick = [this] { chooseFile(); };
     startTimerHz (4);
@@ -1268,8 +1303,8 @@ SourceComp::SourceComp (ModSynthAudioProcessor& p, Kind k, int oscIndex,
 void SourceComp::resized()
 {
     auto b = getLocalBounds().reduced (6, 0);
-    auto block = b.withSizeKeepingCentre (b.getWidth(), 88);
-    title.setBounds (block.removeFromTop (16));
+    auto block = b.withSizeKeepingCentre (b.getWidth(), 98);
+    title.setBounds (block.removeFromTop (18));
     box.setBounds (block.removeFromTop (26));
     block.removeFromTop (4);
     loadButton.setBounds (block.removeFromTop (24));
@@ -1305,7 +1340,7 @@ void SourceComp::timerCallback()
     }
 
     if (name.isEmpty())
-        name = Lang::t ("drop audio file here");
+        name = Lang::t ("or drop a file");
     if (name != shownName)
     {
         shownName = name;
@@ -1427,7 +1462,7 @@ MatrixPanel::MatrixPanel (juce::AudioProcessorValueTreeState& apvts)
 void MatrixPanel::paint (juce::Graphics& g)
 {
     g.setColour (Theme::dim);
-    g.setFont (paintFont (11.0f, true));
+    g.setFont (font (11.0f, true));
     auto b = getLocalBounds().removeFromTop (16);
     const int w = getWidth();
     g.drawText (Lang::t ("SOURCE"), juce::Rectangle<int> (4, b.getY(), w * 28 / 100, 16), juce::Justification::left);
@@ -1532,13 +1567,13 @@ void SeqView::paint (juce::Graphics& g)
     const bool seqMode = (int) P ("arpMode") == 6;
     const int cur = proc.arp.currentStep.load();
 
-    g.setFont (paintFont (9.5f));
+    g.setFont (font (9.5f));
     for (int st : { -24, -12, 0, 12, 24 })
     {
         g.setColour (st == 0 ? Theme::dim.withAlpha (0.6f) : Theme::grid);
         g.drawHorizontalLine ((int) Y ((float) st), a.getX(), a.getRight());
         g.setColour (Theme::dim);
-        g.drawText ((st > 0 ? "+" : "") + juce::String (st), (int) a.getX() - 10, (int) Y ((float) st) - 12, 30, 12, juce::Justification::left);
+        g.drawText ((st > 0 ? "+" : "") + juce::String (st), (int) a.getX() - 10, juce::jmax (1, (int) Y ((float) st) - 12), 30, 13, juce::Justification::left);
     }
 
     for (int i = 0; i < 16; ++i)
@@ -1553,14 +1588,14 @@ void SeqView::paint (juce::Graphics& g)
         const float top = juce::jmin (y, zeroY - 2.0f), bottom = juce::jmax (y, zeroY + 2.0f);
         auto bar = juce::Rectangle<float> (x + 3.0f, top, colW - 6.0f, bottom - top);
 
-        auto col = on ? (seqMode ? Theme::osc1 : Theme::dim) : Theme::grid;
+        auto col = on ? (seqMode ? Theme::osc1 : Theme::hint) : Theme::grid;
         if (i == cur && seqMode)
             col = Theme::env;
         g.setColour (col.withAlpha (inRange ? 0.95f : 0.25f));
         g.fillRoundedRectangle (bar, 3.0f);
 
         g.setColour (Theme::text.withAlpha (inRange ? 0.9f : 0.3f));
-        g.setFont (paintFont (10.0f));
+        g.setFont (font (10.0f));
         g.drawText (juce::MidiMessage::getMidiNoteName (60 + pitch, true, true, 3), (int) x, (int) a.getBottom() - 14, (int) colW, 12,
                     juce::Justification::centred);
 
@@ -1571,11 +1606,17 @@ void SeqView::paint (juce::Graphics& g)
         else    g.drawEllipse (cx - 5.0f, cy - 5.0f, 10.0f, 10.0f, 1.5f);
     }
 
-    g.setColour (Theme::dim);
-    g.setFont (paintFont (11.0f));
-    g.drawText (Lang::t (seqMode ? "Playing from the lowest held key.  Drag bars for pitch, click dots to mute."
-                        : "Set Arp mode to Sequencer to play this pattern.  Drag bars for pitch, click dots to mute."),
-                getLocalBounds().reduced (12, 4).removeFromTop (14), juce::Justification::right);
+    const auto line = getLocalBounds().reduced (12, 3).removeFromTop (16);
+    g.setFont (font (11.0f));
+    {
+        // keeps the +24 line from running through the words
+        const auto text = Lang::t (seqMode ? "Playing from the lowest held key.  Drag bars for pitch, click dots to mute."
+                                           : "Set Arp mode to Sequencer to play this pattern.  Drag bars for pitch, click dots to mute.");
+        g.setColour (Theme::scope);
+        g.fillRect (line.withLeft (line.getRight() - juce::roundToInt (juce::GlyphArrangement::getStringWidth (g.getCurrentFont(), text)) - 6));
+        g.setColour (Theme::dim);
+        g.drawText (text, line, juce::Justification::right);
+    }
 }
 
 //==============================================================================
@@ -1664,8 +1705,8 @@ void FxChainBar::paint (juce::Graphics& g)
         g.fillRoundedRectangle (r, 6.0f);
         g.setColour (on ? Theme::filter : Theme::grid);
         g.drawRoundedRectangle (r, 6.0f, lifted ? 2.5f : 1.5f);
-        g.setColour (on ? Theme::text : Theme::dim);
-        g.setFont (paintFont (13.0f, true));
+        g.setColour (on ? Theme::text : Theme::hint);
+        g.setFont (font (13.0f, true));
         g.drawText (Lang::t (FxInfo::names[fx]), r, juce::Justification::centred);
         g.setColour (on ? Theme::filter : Theme::grid);
         g.fillEllipse (r.getX() + 8.0f, r.getY() + 8.0f, 7.0f, 7.0f);
@@ -1679,7 +1720,7 @@ void FxChainBar::paint (juce::Graphics& g)
         if (slot < 5)
         {
             g.setColour (Theme::dim);
-            g.setFont (paintFont (14.0f));
+            g.setFont (font (14.0f));
             g.drawText (arrow, juce::Rectangle<float> (x + bw, area.getY(), gap, area.getHeight()), juce::Justification::centred);
         }
     }
@@ -1688,10 +1729,6 @@ void FxChainBar::paint (juce::Graphics& g)
         drawBlock (juce::Rectangle<float> (bw, area.getHeight()).withCentre ({ dragX, area.getCentreY() }),
                    order[(size_t) dragSlot], true);
 
-    g.setColour (Theme::dim);
-    g.setFont (paintFont (10.5f));
-    g.drawText (Lang::t ("drag to reorder  |  click to switch on / off"), getLocalBounds().removeFromBottom (12).reduced (10, 0),
-                juce::Justification::right);
 }
 
 //==============================================================================
@@ -1742,7 +1779,7 @@ void AnalyzerView::paint (juce::Graphics& g)
     area.removeFromTop (26.0f);
     area.removeFromBottom (16.0f);
 
-    g.setFont (paintFont (11.0f, true));
+    g.setFont (font (11.0f, true));
     g.setColour (Theme::dim);
     g.drawText (Lang::t (scopeMode ? "OUTPUT WAVEFORM" : "OUTPUT SPECTRUM"), getLocalBounds().reduced (12, 8).removeFromTop (14), juce::Justification::left);
     g.drawText (Lang::t ("click to switch view"), getLocalBounds().reduced (12, 8).removeFromTop (14), juce::Justification::right);
@@ -1753,7 +1790,7 @@ void AnalyzerView::paint (juce::Graphics& g)
         auto X  = [&] (float f)  { return area.getX() + std::log10 (f / 20.0f) / 3.0f * area.getWidth(); };
         auto Yd = [&] (float db) { return area.getBottom() - juce::jlimit (0.0f, 1.0f, (db + 90.0f) / 90.0f) * area.getHeight(); };
 
-        g.setFont (paintFont (9.0f));
+        g.setFont (font (9.0f));
         for (float f : { 100.0f, 1000.0f, 10000.0f })
         {
             g.setColour (Theme::grid);
@@ -1810,7 +1847,7 @@ void AnalyzerView::paint (juce::Graphics& g)
         g.setColour (Theme::osc1);
         g.strokePath (p, juce::PathStrokeType (1.8f));
         g.setColour (Theme::dim);
-        g.setFont (paintFont (10.0f));
+        g.setFont (font (10.0f));
         g.drawText (Lang::f ("auto-scaled x%1", { juce::String (scale, 1) }), area.toNearestInt(), juce::Justification::bottomRight);
     }
 }
@@ -1932,9 +1969,9 @@ ModSynthContent::ModSynthContent (ModSynthAudioProcessor& p)
 
     groups = {
         // page 0: sound
-        { "OSCILLATOR 1",   { &src1, &pos1, &root1, &phase1 },  4, {}, &view1, 0 },
-        { "OSCILLATOR 2",   { &src2, &pos2, &root2, &phase2, &octave2, &detune },  6, {}, &view2, 0 },
-        { "OSCILLATOR 3",   { &src3, &pos3, &root3, &phase3, &octave3, &detune3, &level3 },  7, {}, &view3, 0 },
+        { "OSCILLATOR 1",   { &src1, &pos1, &root1, &phase1 },  9, {}, &view1, 0 },
+        { "OSCILLATOR 2",   { &src2, &pos2, &root2, &phase2, &octave2, &detune },  12, {}, &view2, 0 },
+        { "OSCILLATOR 3",   { &src3, &pos3, &root3, &phase3, &octave3, &detune3, &level3 },  14, {}, &view3, 0 },
         { "LFO 1",          { &lfoShape, &lfoRate, &lfoSync, &lfoTarget1, &lfoAmt1, &lfoTarget2, &lfoAmt2 }, 9, {}, &lfoScope, 0 },
         { "MIXER",          { &mix, &noiseType, &noiseLevel, &gain },                  4, {}, &mixView, 0 },
         { "FILTER 1",       { &fType, &cutoff, &resonance, &keyTrack },                5, {}, &filterView, 0 },
@@ -2043,12 +2080,12 @@ ModSynthContent::ModSynthContent (ModSynthAudioProcessor& p)
     // AI bar
     promptBox.setMultiLine (false);
     promptBox.setReturnKeyStartsNewLine (false);
-    promptBox.setTextToShowWhenEmpty ("Describe a sound and press New sound. Then ask for a change (\"darker, with a slower attack\") and press Suggest a change", Theme::dim);
+    promptBox.setTextToShowWhenEmpty ("Describe a new sound, or a change to this one", Theme::hint);
     promptBox.setColour (juce::TextEditor::backgroundColourId, Theme::scope);
     promptBox.setColour (juce::TextEditor::textColourId, Theme::text);
     promptBox.setColour (juce::TextEditor::outlineColourId, Theme::grid);
     promptBox.setColour (juce::TextEditor::focusedOutlineColourId, Theme::lfo);
-    promptBox.setFont (font (13.0f));
+    promptBox.setFont (font (15.0f));
     newButton.setTooltip ("Claude builds a new sound from your description and applies it.");
     suggestButton.setTooltip ("Claude shows you which controls to move, and why, to change the current sound.");
     addAndMakeVisible (promptBox);
@@ -2206,6 +2243,7 @@ void ModSynthContent::stepPreset (int delta)
 void ModSynthContent::showSaveDialog()
 {
     saveDialog = std::make_unique<juce::AlertWindow> (Lang::t ("Save preset"), Lang::t ("Name for your preset:"), juce::MessageBoxIconType::NoIcon);
+    saveDialog->setLookAndFeel (&lnf);
     saveDialog->addTextEditor ("name", {}, {});
     saveDialog->addButton (Lang::t ("Save"), 1, juce::KeyPress (juce::KeyPress::returnKey));
     saveDialog->addButton (Lang::t ("Cancel"), 0, juce::KeyPress (juce::KeyPress::escapeKey));
@@ -2290,10 +2328,11 @@ void ModSynthContent::applyLanguage()
     for (auto* s : { &src1, &src2, &src3, &lfoShape })
         s->refreshText();
     languageButton.setButtonText (Lang::korean() ? "English" : juce::String::fromUTF8 ("\xed\x95\x9c\xea\xb5\xad\xec\x96\xb4"));
-    status.setFont (paintFont (12.0f));
-    tempoLabel.setFont (paintFont (12.0f, true));
+    status.setFont (font (12.0f));
+    tempoLabel.setFont (font (12.0f, true));
     tempoLabel.setText (Lang::t (tempoSlider.isEnabled() ? "Tempo" : "Host tempo"), juce::dontSendNotification);
-    promptBox.setTextToShowWhenEmpty (Lang::t ("Describe a sound and press New sound. Then ask for a change (\"darker, with a slower attack\") and press Suggest a change"), Theme::dim);
+    promptBox.setTextToShowWhenEmpty (Lang::t ("Describe a new sound, or a change to this one"), Theme::hint);
+    promptBox.setIndents (8, 8);
     promptBox.repaint();
     status.setText ({}, juce::dontSendNotification);
     rebuildPresetList();
@@ -2397,7 +2436,7 @@ void ModSynthContent::showLessonProgress()
     if (lesson.isRunning())
     {
         const auto& p = lesson.getPlan();
-        setStatus (Lang::f ("%1 of %2 done.", { juce::String (p.doneCount()), juce::String ((int) p.steps.size()) }) + "  " + p.summary);
+        setStatus (Lang::f ("%1 of %2 done.", { juce::String (p.doneCount()), juce::String ((int) p.steps.size()) }) + "  " + p.summary.get());
     }
 }
 
@@ -2486,9 +2525,10 @@ void ModSynthContent::showKeyDialog()
 {
     const auto settings = AiPreset::Settings::load();
     keyDialog = std::make_unique<juce::AlertWindow> (Lang::t ("Anthropic API key"),
-                    Lang::t ("Create a key at console.anthropic.com. It is stored as plain text in settings.xml in your user folder "
-                             "and is only sent to api.anthropic.com."),
+                    UiFont::wrapped (Lang::t ("Create a key at console.anthropic.com. It is stored as plain text in settings.xml in your user folder "
+                             "and is only sent to api.anthropic.com."), lnf.getAlertWindowMessageFont(), 270.0f),
                     juce::MessageBoxIconType::NoIcon);
+    keyDialog->setLookAndFeel (&lnf);
     keyDialog->addTextEditor ("key", settings.apiKey, Lang::t ("API key"), true);
     keyDialog->addTextEditor ("model", settings.model, Lang::t ("Model"));
     keyDialog->addButton (Lang::t ("Save"), 1, juce::KeyPress (juce::KeyPress::returnKey));
@@ -2629,10 +2669,10 @@ void ModSynthContent::paint (juce::Graphics& g)
 
     g.setColour (Theme::text);
     g.setFont (font (20.0f, true));
-    g.drawText (Lang::t ("MODSYNTH"), 14, 8, 120, 26, juce::Justification::left);
+    g.drawText (Lang::t ("MODSYNTH"), 14, 8, 120, 34, juce::Justification::left);
     g.setColour (Theme::dim);
-    g.setFont (paintFont (11.0f, true));
-    g.drawText (Lang::t ("ASK CLAUDE"), 14, 50, 80, 28, juce::Justification::left);
+    g.setFont (font (11.0f, true));
+    g.drawText (Lang::t ("ASK CLAUDE"), 14, 50, 84, 40, juce::Justification::left);
 
     for (auto& grp : groups)
     {
@@ -2641,9 +2681,15 @@ void ModSynthContent::paint (juce::Graphics& g)
         g.setColour (Theme::panel);
         g.fillRoundedRectangle (grp.bounds.toFloat(), 8.0f);
         g.setColour (Theme::dim);
-        g.setFont (paintFont (12.0f, true));
+        g.setFont (font (12.0f, true));
         g.drawText (Lang::t (grp.title), grp.bounds.getX() + 12, grp.bounds.getY() + 6, grp.bounds.getWidth() - 24, 18,
                     juce::Justification::left);
+        if (grp.top == &fxChain)
+        {
+            g.setFont (font (10.5f));
+            g.drawText (Lang::t ("drag to reorder  |  click to switch on / off"), grp.bounds.getX() + 12, grp.bounds.getY() + 6,
+                        grp.bounds.getWidth() - 24, 18, juce::Justification::right);
+        }
     }
 }
 
@@ -2682,7 +2728,7 @@ void ModSynthContent::layoutRow (juce::Rectangle<int> row, int first, int last)
         if (! grp.items.empty())
         {
             // source selectors (dropdown + file button) get wider cells than the knobs
-            auto cellWeight = [] (juce::Component* c) { return dynamic_cast<SourceComp*> (c) != nullptr ? 1.6f : 1.0f; };
+            auto cellWeight = [] (juce::Component* c) { return dynamic_cast<SourceComp*> (c) != nullptr ? 1.9f : dynamic_cast<ChoiceComp*> (c) != nullptr ? 1.35f : 1.0f; };
             float cells = 0.0f;
             for (auto* c : grp.items) cells += cellWeight (c);
             float cx = (float) inner.getX();
@@ -2730,11 +2776,11 @@ void ModSynthContent::resized()
     area.removeFromTop (4);
 
     // AI bar
-    auto ai = area.removeFromTop (30);
-    ai.removeFromLeft (84);
+    auto ai = area.removeFromTop (40);
+    ai.removeFromLeft (98);
     keyButton.setBounds (ai.removeFromRight (MODSYNTH_AI_API ? 64 : 100).reduced (0, 2));
     ai.removeFromRight (4);
-    undoButton.setBounds (ai.removeFromRight (64).reduced (0, 2));
+    undoButton.setBounds (ai.removeFromRight (84).reduced (0, 2));
     ai.removeFromRight (4);
     suggestButton.setBounds (ai.removeFromRight (140).reduced (0, 2));
     ai.removeFromRight (4);
@@ -2748,7 +2794,7 @@ void ModSynthContent::resized()
     auto tabRow = area.removeFromTop (26);
     for (auto& t : tabs)
     {
-        t.setBounds (tabRow.removeFromLeft (110).reduced (0, 1));
+        t.setBounds (tabRow.removeFromLeft (148).reduced (0, 1));
         tabRow.removeFromLeft (4);
     }
     status.setBounds (tabRow);

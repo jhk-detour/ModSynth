@@ -9,10 +9,32 @@ namespace Lesson
 {
 constexpr int maxSteps = 6;
 
+// Text Claude writes in both languages, so a lesson follows the language switch like the rest of the interface.
+struct Bilingual
+{
+    juce::String en, ko;
+
+    juce::String get() const
+    {
+        const auto& wanted = Lang::korean() ? ko : en;
+        return wanted.isNotEmpty() ? wanted : (Lang::korean() ? en : ko);
+    }
+
+    // {"en": ..., "ko": ...}, or a plain string (older replies), which is used for both
+    static Bilingual from (const juce::var& v)
+    {
+        auto clean = [] (const juce::var& s) { return s.isString() ? s.toString().trim().substring (0, 320) : juce::String(); };
+        if (v.isObject())
+            return { clean (v["en"]), clean (v["ko"]) };
+        return { clean (v), clean (v) };
+    }
+};
+
 struct Step
 {
     juce::RangedAudioParameter* prm = nullptr;
-    juce::String id, why;
+    juce::String id;
+    Bilingual why;
     float start = 0.0f, goal = 0.0f;                  // normalised 0..1
 
     bool isDiscrete() const
@@ -56,7 +78,7 @@ struct Step
 
 struct Plan
 {
-    juce::String summary;
+    Bilingual summary;
     std::vector<Step> steps;
 
     bool empty() const { return steps.empty(); }
@@ -77,17 +99,19 @@ inline juce::String systemText (juce::AudioProcessorValueTreeState& apvts)
          "The plugin highlights each control, shows your explanation in a bubble next to it, and the student makes the move. "
          "Reply with ONE JSON object only, no other text.\n\n"
          "OUTPUT FORMAT\n"
-         "{\"summary\": \"<one sentence: the idea behind this change>\", \"steps\": "
-         "[{\"param\": \"<id>\", \"to\": <goal value>, \"why\": \"<explanation>\"}, ...]}\n"
+         "{\"summary\": {\"en\": \"<one sentence in English: the idea behind this change>\", \"ko\": \"<the same in Korean>\"}, \"steps\": "
+         "[{\"param\": \"<id>\", \"to\": <goal value>, "
+         "\"why\": {\"en\": \"<explanation in English>\", \"ko\": \"<the same explanation in Korean>\"}}, ...]}\n"
          "- 1 to " << maxSteps << " steps. Use the fewest that clearly achieve the request, the most important first. Each parameter at most once.\n"
          "- \"to\" is the value the parameter should END at, inside its range, and audibly different from its current value. "
          "Choice parameters: the option text. Bool parameters: true or false. Other parameters: a number.\n"
          "- Make sure every step is audible in this patch: if a move only matters when another parameter is on or above zero "
          "(an effect's mix, an amount, level3), include that parameter as a step as well.\n"
-         "- \"why\": one or two short sentences, at most 200 characters, for a beginner: what this control does, and why moving it this way "
+         "- \"why\": one or two short sentences, at most 200 characters per language, for a beginner: what this control does, and why moving it this way "
          "gives what they asked for. Plain words; explain any jargon. Do not repeat the numeric value (the plugin shows it).\n"
-         "- Write summary and why in " << (Lang::korean() ? "Korean, in a friendly polite style ending in -yo" : "English")
-      << ", whatever language the request is in. Keep ids and option texts exactly as listed, in English.\n\n"
+         "- Every summary and every why must have BOTH \"en\" (English) and \"ko\" (Korean), whatever language the request is in. "
+         "Write the Korean naturally for a Korean beginner, in a friendly polite style ending in -yo; do not translate word for word. "
+         "Keep ids and option texts exactly as listed, in English.\n\n"
       << AiPreset::synthGuide (apvts);
     return t;
 }
@@ -100,7 +124,8 @@ inline juce::String userText (juce::AudioProcessorValueTreeState& apvts, const j
         t << "The patch was made from this description: " << soundDescription << "\n";
     if (! earlierRequests.isEmpty())
         t << "Earlier changes the student worked on, oldest first: " << earlierRequests.joinIntoString ("; ") << "\n";
-    t << "Current patch:\n" << AiPreset::currentPatchJson (apvts) << "\n\nThe student asks: " << request.trim();
+    t << "Current patch:\n" << AiPreset::currentPatchJson (apvts) << "\n\nThe student asks: " << request.trim()
+      << "\n\nRemember: both \"en\" and \"ko\" for summary and for every why.";
     return t;
 }
 
@@ -143,7 +168,7 @@ inline bool parse (ModSynthAudioProcessor& proc, const juce::String& text, Plan&
         return false;
     }
 
-    plan.summary = v["summary"].toString().trim();
+    plan.summary = Bilingual::from (v["summary"]);
     juce::StringArray seen;
 
     for (const auto& item : *steps)
@@ -162,7 +187,7 @@ inline bool parse (ModSynthAudioProcessor& proc, const juce::String& text, Plan&
         const auto range = s.prm->getNormalisableRange();
         s.goal  = s.prm->convertTo0to1 (juce::jlimit (range.start, range.end, (float) real));
         s.start = s.prm->getValue();
-        s.why   = item["why"].toString().trim().substring (0, 320);
+        s.why   = Bilingual::from (item["why"]);
         if (s.isDone())
             continue;
 

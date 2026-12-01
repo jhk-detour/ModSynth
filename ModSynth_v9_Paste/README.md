@@ -74,11 +74,13 @@ Notes on behaviour:
    - every control involved gets a numbered highlight, and knobs show a yellow tick at the goal;
    - a bubble attached to the current control says what to do, the value now, the goal, and why it works;
    - tabs show how many steps are waiting on that page. Click a number, **Back** or **Next** to move between steps;
-   - when you reach the goal the step turns green and the lesson moves on. **Do it for me** makes just that one move.
+   - when you reach the goal the step turns green and the lesson moves on. **Do it for me** makes just that one move,
+     and **Apply all changes for me** makes all the remaining ones.
 4. **Undo** restores the sound from before the lesson. Dice, Mutate, or loading a preset ends the lesson, and a suggestion copied
    before that has to be asked for again.
 
 Paste reply works out whether it got a sound or a lesson; code fences and text around the JSON are ignored.
+Explanations come in both languages, so they follow the language switch, even in the middle of a lesson.
 Pressing Return copies a new-sound prompt the first time, and a suggestion prompt after a sound has been applied.
 
 The plugin itself makes no network connections and needs no key. Each prompt is complete, so you can paste it into a new or an existing

@@ -2,6 +2,7 @@
 #include "PluginProcessor.h"
 #include "AiPreset.h"
 #include "LessonOverlay.h"
+#include "UiFont.h"
 #include "UserPresets.h"
 #include "Svf.h"
 #include "FxDsp.h"
@@ -13,8 +14,9 @@ inline const juce::Colour bg     { 0xff12141a };
 inline const juce::Colour panel  { 0xff1b1e26 };
 inline const juce::Colour scope  { 0xff0d0f14 };
 inline const juce::Colour grid   { 0xff2a2e3a };
-inline const juce::Colour text   { 0xffd7dae0 };
-inline const juce::Colour dim    { 0xff8a90a0 };
+inline const juce::Colour text   { 0xffffffff };
+inline const juce::Colour dim    { 0xffe4e8f0 };
+inline const juce::Colour hint   { 0xffb8bfcc };
 inline const juce::Colour osc1   { 0xff4fc3f7 };
 inline const juce::Colour osc2   { 0xffff8a65 };
 inline const juce::Colour osc3   { 0xffd4e157 };
@@ -32,6 +34,14 @@ class KnobLookAndFeel : public juce::LookAndFeel_V4
 public:
     KnobLookAndFeel();
     juce::Font getComboBoxFont (juce::ComboBox&) override;
+    juce::Font getTextButtonFont (juce::TextButton&, int) override;
+    juce::Font getPopupMenuFont() override;
+    void drawComboBox (juce::Graphics&, int w, int h, bool down, int bx, int by, int bw, int bh, juce::ComboBox&) override;
+    void positionComboBoxText (juce::ComboBox&, juce::Label&) override;
+    juce::Font getAlertWindowTitleFont() override;
+    juce::Font getAlertWindowMessageFont() override;
+    juce::Font getAlertWindowFont() override;
+    juce::Font getLabelFont (juce::Label&) override;
     void drawRotarySlider (juce::Graphics&, int x, int y, int w, int h, float pos,
                            float startAngle, float endAngle, juce::Slider&) override;
 };
@@ -300,7 +310,7 @@ private:
 class ModSynthContent : public juce::Component, private juce::Timer
 {
 public:
-    static constexpr int kWidth = 1280, kHeight = 1150;
+    static constexpr int kWidth = 1280, kHeight = 1174;
 
     explicit ModSynthContent (ModSynthAudioProcessor&);
     ~ModSynthContent() override;
@@ -360,6 +370,7 @@ private:
     void showKeyDialog();
 
     ModSynthAudioProcessor& proc;
+    UiFont::Keeper fonts;                         // first, so it outlives everything that draws text
     KnobLookAndFeel lnf;
     WaveView view1, view2, view3;
     MixView mixView;

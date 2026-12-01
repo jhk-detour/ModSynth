@@ -73,6 +73,7 @@ jobs:
           ditto "$ART/Standalone/$NAME.app" "dmg/$NAME.app"
           ditto "$ART/VST3/$NAME.vst3"      "dmg/$NAME.vst3"
           ditto "$ART/AU/$NAME.component"   "dmg/$NAME.component"
+          cp Fonts/OFL.txt "dmg/Font license (OFL).txt"
           ln -s /Applications "dmg/Applications"
           ln -s /Library/Audio/Plug-Ins/VST3 "dmg/Drop VST3 here"
           ln -s /Library/Audio/Plug-Ins/Components "dmg/Drop AU component here"

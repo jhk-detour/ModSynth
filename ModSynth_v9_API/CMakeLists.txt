@@ -23,6 +23,12 @@ juce_add_plugin(ModSynth_v9_API
     NEEDS_MIDI_INPUT TRUE
     COPY_PLUGIN_AFTER_BUILD ${COPY_AFTER_BUILD})
 
+# the interface font (SIL Open Font License, see Fonts/OFL.txt); the license is built in with it
+juce_add_binary_data(UiFontData SOURCES
+    Fonts/SynthUISansKR-Regular.ttf
+    Fonts/SynthUISansKR-Bold.ttf
+    Fonts/OFL.txt)
+
 target_sources(ModSynth_v9_API PRIVATE
     Source/Oscillator.h
     Source/OscSource.h
@@ -35,6 +41,7 @@ target_sources(ModSynth_v9_API PRIVATE
     Source/Presets.h
     Source/UserPresets.h
     Source/Lang.h
+    Source/UiFont.h
     Source/AiPreset.h
     Source/Lesson.h
     Source/LessonOverlay.h
@@ -57,6 +64,7 @@ if(MSVC)
 endif()
 
 target_link_libraries(ModSynth_v9_API PRIVATE
+    UiFontData
     juce::juce_audio_utils
     juce::juce_dsp
     PUBLIC

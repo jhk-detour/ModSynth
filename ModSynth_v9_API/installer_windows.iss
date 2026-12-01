@@ -16,6 +16,7 @@ PrivilegesRequired=admin
 UninstallDisplayIcon={app}\ModSynth_v9_API.exe
 
 [Files]
+Source: "Fonts\OFL.txt"; DestDir: "{app}"; DestName: "Font license (OFL).txt"; Flags: ignoreversion
 Source: "build\ModSynth_v9_API_artefacts\Release\VST3\ModSynth_v9_API.vst3\*"; DestDir: "{commoncf64}\VST3\ModSynth_v9_API.vst3"; Flags: recursesubdirs createallsubdirs ignoreversion
 Source: "build\ModSynth_v9_API_artefacts\Release\Standalone\ModSynth_v9_API.exe"; DestDir: "{app}"; Flags: ignoreversion
 

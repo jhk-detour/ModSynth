@@ -5,19 +5,19 @@ namespace
 const juce::Colour bubbleBack { 0xff2b3040 };
 const juce::Colour todoColour { 0xffffca28 };
 const juce::Colour doneColour { 0xff66bb6a };
-constexpr int bubbleW = 360, pad = 14, buttonH = 28, tail = 14, topLimit = 112;
+constexpr int bubbleW = 400, pad = 14, buttonH = 28, rowGap = 6, tail = 14, topLimit = 112;
 
-juce::Font textFont (float size, bool bold = false)
-{
-    auto o = juce::FontOptions (size * Lang::textScale());
-    return juce::Font (bold ? o.withStyle ("Bold") : o);
-}
+// one row when the lesson is complete, otherwise two: this step / the whole lesson
+int buttonArea (bool allDone) { return allDone ? buttonH : 2 * buttonH + rowGap; }
+
+juce::Font textFont (float size, bool bold = false) { return UiFont::get (size, bold); }
 
 juce::TextLayout makeLayout (const juce::String& text, float size, bool bold, juce::Colour colour, float width)
 {
     juce::AttributedString a;
     a.setWordWrap (juce::AttributedString::byWord);
-    a.append (text, textFont (size, bold), colour);
+    const auto font = textFont (size, bold);
+    a.append (UiFont::wrapped (text, font, width), font, colour);
     juce::TextLayout l;
     l.createLayout (a, width);
     return l;
@@ -36,7 +36,7 @@ struct BubbleText
         {
             title  = makeLayout (Lang::t ("Lesson complete"), 13.0f, true, doneColour, w);
             action = makeLayout (Lang::t ("Play a few notes and listen to the difference."), 16.0f, true, Theme::text, w);
-            why    = makeLayout (plan.summary + (plan.summary.isEmpty() ? "" : "\n")
+            why    = makeLayout (plan.summary.get() + (plan.summary.get().isEmpty() ? "" : "\n")
                                  + Lang::t ("Ask for another change whenever you like, or press Undo to hear the sound you started from."),
                                  14.0f, false, Theme::text, w);
         }
@@ -48,8 +48,8 @@ struct BubbleText
                                  + juce::String::fromUTF8 ("  \xc2\xb7  ") + Lang::t (s.prm->getName (64)),
                                  13.0f, true, done ? doneColour : todoColour, w);
             action = makeLayout (done ? Lang::t ("Well done, that's it!") : s.instruction(), 17.0f, true, juce::Colours::white, w);
-            values = makeLayout (Lang::f ("Now %1     Goal %2", { s.textFor (s.prm->getValue()), s.textFor (s.goal) }), 13.0f, true, Theme::dim.brighter (0.4f), w);
-            why    = makeLayout (s.why, 14.0f, false, Theme::text, w);
+            values = makeLayout (Lang::f ("Now %1     Goal %2", { s.textFor (s.prm->getValue()), s.textFor (s.goal) }), 13.0f, true, Theme::dim, w);
+            why    = makeLayout (s.why.get(), 14.0f, false, Theme::text, w);
         }
         height = title.getHeight() + action.getHeight() + values.getHeight() + why.getHeight() + 30.0f;
     }
@@ -72,7 +72,7 @@ struct BubbleText
 //==============================================================================
 LessonOverlay::LessonOverlay()
 {
-    for (auto* b : { &prevButton, &nextButton, &doButton, &endButton })
+    for (auto* b : { &prevButton, &nextButton, &doButton, &allButton, &endButton })
     {
         addChildComponent (b);
         b->setWantsKeyboardFocus (false);
@@ -80,6 +80,7 @@ LessonOverlay::LessonOverlay()
     prevButton.onClick = [this] { select (current - 1); };
     nextButton.onClick = [this] { select (current + 1); };
     doButton.onClick   = [this] { doItForMe(); };
+    allButton.onClick  = [this] { applyAll(); };
     endButton.onClick  = [this] { stop(); if (onEnd) onEnd(); };
     setWantsKeyboardFocus (false);
     setVisible (false);
@@ -160,6 +161,22 @@ void LessonOverlay::doItForMe()
     refresh();
 }
 
+void LessonOverlay::applyAll()
+{
+    if (plan.empty() || allDone)
+        return;
+    for (const auto& s : plan.steps)
+    {
+        if (s.isDone())
+            continue;
+        s.prm->beginChangeGesture();
+        s.prm->setValueNotifyingHost (s.goal);
+        s.prm->endChangeGesture();
+    }
+    allDone = true;                           // straight to "lesson complete"; the highlights stay to show what moved
+    refresh();
+}
+
 void LessonOverlay::refresh()
 {
     if (plan.empty())
@@ -201,7 +218,7 @@ void LessonOverlay::refresh()
 
 juce::Rectangle<int> LessonOverlay::badgeFor (juce::Rectangle<int> a) const
 {
-    return juce::Rectangle<int> (24, 24).withCentre (a.getTopLeft().translated (5, 1));
+    return juce::Rectangle<int> (24, 24).withCentre (a.getTopLeft().translated (5, a.getWidth() > 75 ? 12 : 1));      // inside wide controls, clear of the graph above
 }
 
 // Puts the bubble beside its control, where it hides as little of the other lesson controls as possible.
@@ -210,7 +227,7 @@ void LessonOverlay::layoutBubble()
     const int page = getPage ? getPage() : 0;
     const auto& anchor = anchors[(size_t) current];
     const bool show = allDone || anchor.page == page;
-    for (auto* b : { &prevButton, &nextButton, &doButton, &endButton })
+    for (auto* b : { &prevButton, &nextButton, &doButton, &allButton, &endButton })
         b->setVisible (show);
     if (! show)
     {
@@ -219,7 +236,7 @@ void LessonOverlay::layoutBubble()
     }
 
     const BubbleText text (plan, current, allDone);
-    const int h = (int) std::ceil (text.height) + 2 * pad + buttonH;
+    const int h = (int) std::ceil (text.height) + 2 * pad + buttonArea (allDone);
     bubbleAnchor = anchor.page == page ? anchor.bounds : juce::Rectangle<int>();
     const auto area = getLocalBounds().reduced (6).withTrimmedTop (topLimit);
 
@@ -261,14 +278,18 @@ void LessonOverlay::layoutBubble()
         prevButton.setVisible (false);
         nextButton.setVisible (false);
         doButton.setVisible (false);
+        allButton.setVisible (false);
         endButton.setBounds (row.removeFromRight (100));
     }
     else
     {
-        prevButton.setBounds (row.removeFromLeft (54));   row.removeFromLeft (4);
-        nextButton.setBounds (row.removeFromLeft (54));
-        endButton.setBounds (row.removeFromRight (88));   row.removeFromRight (4);
-        doButton.setBounds (row.removeFromRight (106));
+        auto step = row.translated (0, -(buttonH + rowGap));
+        prevButton.setBounds (step.removeFromLeft (64));   step.removeFromLeft (4);
+        nextButton.setBounds (step.removeFromLeft (64));   step.removeFromLeft (4);
+        doButton.setBounds (step);
+        endButton.setBounds (row.removeFromRight (100));   row.removeFromRight (4);
+        allButton.setBounds (row);
+        allButton.setEnabled (plan.doneCount() < (int) plan.steps.size());
         prevButton.setEnabled (current > 0);
         nextButton.setEnabled (current + 1 < (int) plan.steps.size());
         doButton.setEnabled (! s.isDone());
@@ -357,7 +378,7 @@ void LessonOverlay::paint (juce::Graphics& g)
         g.setColour (col);
         g.drawRoundedRectangle (r, 10.0f, 2.0f);
 
-        BubbleText (plan, current, allDone).draw (g, r.reduced ((float) pad).withTrimmedBottom ((float) buttonH));
+        BubbleText (plan, current, allDone).draw (g, r.reduced ((float) pad).withTrimmedBottom ((float) buttonArea (allDone)));
     }
 
     // numbers (on top of everything, so they can always be clicked)

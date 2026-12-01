@@ -11,7 +11,6 @@ namespace Lang
 inline std::atomic<int>& state()      { static std::atomic<int> s { 0 }; return s; }          // 0 English, 1 Korean
 inline std::atomic<int>& generation() { static std::atomic<int> g { 1 }; return g; }          // open editors watch this
 inline bool korean()                  { return state().load() == 1; }
-inline float textScale()              { return korean() ? 1.15f : 1.0f; }     // Hangul looks small next to Latin at the same size
 
 inline const std::map<juce::String, juce::String>& dictionary()
 {
@@ -25,8 +24,7 @@ inline const std::map<juce::String, juce::String>& dictionary()
             { "Paste reply", "답변 붙여넣기" },
             { "SOUND", "사운드" }, { "MOD", "모듈레이션" }, { "FX", "이펙트" }, { "ARP / SEQ", "아르페지오 / 시퀀서" },
             { "Factory", "기본 프리셋" }, { "User", "사용자 프리셋" },
-            { "Describe a sound and press New sound. Then ask for a change (\"darker, with a slower attack\") and press Suggest a change",
-              "소리를 설명하고 '새 소리'를 누르세요. 그다음 바꾸고 싶은 점(\"더 어둡고 천천히 시작하게\")을 쓰고 '변화 제안받기'를 누르세요" },
+            { "Describe a new sound, or a change to this one", "만들고 싶은 소리나 바꾸고 싶은 점을 적어 보세요" },
             { "PITCH", "피치" }, { "WHEEL", "모듈" },
             // ---- group titles
             { "OSCILLATOR #", "오실레이터 #" }, { "LFO #", "LFO #" }, { "MIXER", "믹서" }, { "FILTER #", "필터 #" },
@@ -94,7 +92,7 @@ inline const std::map<juce::String, juce::String>& dictionary()
             { "LOW-PASS #", "로우패스 #" }, { "HIGH-PASS", "하이패스" }, { "BAND-PASS", "밴드패스" }, { "NOTCH", "노치" },
             { "L / R delay modulation", "좌/우 딜레이 변조" }, { "notches sweep between the faint curves", "흐린 곡선 사이로 노치가 움직여요" },
             { "tail ~ %1 s", "잔향 약 %1초" }, { "Frame", "프레임" },
-            { "drop audio file here", "오디오 파일을 놓으세요" }, { "built-in wavetable", "내장 웨이브테이블" },
+            { "or drop a file", "또는 파일 놓기" }, { "built-in wavetable", "내장 웨이브테이블" },
             { "Load audio file", "오디오 파일 불러오기" }, { "Couldn't load file", "파일을 불러올 수 없어요" },
             { "Unsupported, silent or empty audio file:", "지원하지 않거나 소리가 없는 파일이에요:" },
             { "SOURCE", "소스" }, { "TARGET", "대상" }, { "AMOUNT", "양" },
@@ -134,7 +132,7 @@ inline const std::map<juce::String, juce::String>& dictionary()
             { "Lesson ended. Undo brings back the sound from before it.", "레슨을 마쳤어요. '되돌리기'를 누르면 레슨 전 소리로 돌아가요." },
             { "%1 of %2 done.", "%2단계 중 %1단계 완료." },
             // ---- lessons
-            { "Back", "이전" }, { "Next", "다음" }, { "Do it for me", "대신 해 주기" }, { "End lesson", "레슨 끝내기" },
+            { "Back", "이전" }, { "Next", "다음" }, { "Do it for me", "이 단계 대신 해 주기" }, { "Apply all changes for me", "모든 변화 한 번에 적용" }, { "End lesson", "레슨 끝내기" },
             { "Lesson complete", "레슨 완료" }, { "Play a few notes and listen to the difference.", "건반을 눌러 달라진 소리를 들어 보세요." },
             { "Ask for another change whenever you like, or press Undo to hear the sound you started from.",
               "언제든 다른 변화를 요청하거나, '되돌리기'를 눌러 처음 소리를 들어 보세요." },
@@ -257,9 +255,6 @@ inline void apply (juce::Component& root)
         else if (auto* label = dynamic_cast<juce::Label*> (&root))
         {
             label->setText (t (english (label->getText())), juce::dontSendNotification);
-            if (! props.contains ("size"))
-                props.set ("size", label->getFont().getHeight());
-            label->setFont (label->getFont().withHeight ((float) props["size"] * textScale()));
         }
         else if (auto* button = dynamic_cast<juce::TextButton*> (&root))
         {

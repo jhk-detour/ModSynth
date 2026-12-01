@@ -73,10 +73,11 @@ Notes on behaviour:
    - every control involved gets a numbered highlight, and knobs show a yellow tick at the goal;
    - a bubble attached to the current control says what to do, the value now, the goal, and why it works;
    - tabs show how many steps are waiting on that page. Click a number, **Back** or **Next** to move between steps;
-   - when you reach the goal the step turns green and the lesson moves on. **Do it for me** makes just that one move.
+   - when you reach the goal the step turns green and the lesson moves on. **Do it for me** makes just that one move,
+     and **Apply all changes for me** makes all the remaining ones.
 4. **Undo** restores the sound from before the lesson. Dice, Mutate, or loading a preset ends the lesson.
 
-Pressing Return builds a new sound the first time, and asks for a suggestion after that. Explanations are written in the language the interface is set to.
+Pressing Return builds a new sound the first time, and asks for a suggestion after that. Explanations come in both languages, so they follow the language switch, even in the middle of a lesson.
 
 What gets sent: the instructions, the parameter list and your text; for New sound also two example presets; for Suggest a change also the
 current parameter values, the description the sound was made from and your earlier change requests for it.

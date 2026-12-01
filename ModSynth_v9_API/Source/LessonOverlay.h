@@ -33,6 +33,7 @@ public:
     int  pendingOnPage (int page) const;
     void select (int step);
     void doItForMe();
+    void applyAll();                          // makes every remaining move at once
     void refresh();                           // re-reads the parameters (also called by the timer)
 
     void paint (juce::Graphics&) override;
@@ -50,5 +51,5 @@ private:
     int current = 0, lastDone = -1, waitTicks = 0;
     bool allDone = false;
     juce::Rectangle<int> bubble, bubbleAnchor;
-    juce::TextButton prevButton { "Back" }, nextButton { "Next" }, doButton { "Do it for me" }, endButton { "End lesson" };
+    juce::TextButton prevButton { "Back" }, nextButton { "Next" }, doButton { "Do it for me" }, allButton { "Apply all changes for me" }, endButton { "End lesson" };
 };
