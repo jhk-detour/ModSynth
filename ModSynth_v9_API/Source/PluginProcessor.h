@@ -249,6 +249,7 @@ private:
     void fxDistortion (float* L, float* R, int n, bool stereo);
     void fxDelay (float* L, float* R, int n, bool stereo, float bpm);
     void fxReverb (float* L, float* R, int n, bool stereo);
+    void clearFx();
 
     std::array<std::atomic<int>, 6> fxOrder;
     juce::Reverb reverb;

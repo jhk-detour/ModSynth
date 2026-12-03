@@ -40,7 +40,7 @@ float renderOsc (int wave, const OscSource* src, OscState& st, float freq, float
             v = Osc::wavetableSample (*src, ph, pos);
 
         st.phase += dt;
-        if (st.phase >= 1.0f) st.phase -= 1.0f;
+        if (st.phase >= 1.0f) st.phase -= std::floor (st.phase);
         return v;
     }
 
@@ -378,7 +378,7 @@ public:
             lfoPhase += lfoRate / sr;
             if (lfoPhase >= 1.0f)
             {
-                lfoPhase -= 1.0f;
+                lfoPhase -= std::floor (lfoPhase);
                 held = rng.nextFloat() * 2.0f - 1.0f;       // new value for the Random shape
             }
             const float lfoU = 0.5f + 0.5f * lfo;
@@ -388,7 +388,7 @@ public:
             lfo2Phase += lfo2Rate / sr;
             if (lfo2Phase >= 1.0f)
             {
-                lfo2Phase -= 1.0f;
+                lfo2Phase -= std::floor (lfo2Phase);
                 held2 = rng.nextFloat() * 2.0f - 1.0f;
             }
 
@@ -487,6 +487,18 @@ public:
             const float pan = juce::jlimit (-1.0f, 1.0f, M.pan);
             L *= amp * (pan > 0.0f ? 1.0f - pan : 1.0f);
             R *= amp * (pan < 0.0f ? 1.0f + pan : 1.0f);
+
+            if (! std::isfinite (L) || ! std::isfinite (R))      // never pass on a broken sample: silence this voice
+            {
+                for (auto& s : f1a) s.reset();
+                for (auto& s : f1b) s.reset();
+                for (auto& s : f2)  s.reset();
+                ampEnv.reset();
+                modEnv.reset();
+                env2.reset();
+                clearCurrentNote();
+                break;
+            }
 
             if (stereoOut)
             {
@@ -1175,7 +1187,7 @@ void ModSynthAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
     bool hostHasTempo = false;
     if (auto* ph = getPlayHead())
         if (auto pos = ph->getPosition())
-            if (auto b = pos->getBpm())
+            if (auto b = pos->getBpm(); b && std::isfinite (*b) && *b >= 1.0 && *b <= 999.0)
             {
                 bpm = (float) *b;
                 hostHasTempo = true;
@@ -1206,6 +1218,20 @@ void ModSynthAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
     synth->renderNextBlock (buffer, midi, 0, numSamples);
     processFx (buffer, bpm);
     buffer.applyGain (params.gain->load());
+
+    // last line of defence: an invalid sample would otherwise live on in the delay, reverb and filters
+    for (int c = 0; c < buffer.getNumChannels(); ++c)
+    {
+        const float* d = buffer.getReadPointer (c);
+        for (int i = 0; i < numSamples; ++i)
+            if (! std::isfinite (d[i]))
+            {
+                buffer.clear();
+                clearFx();
+                c = buffer.getNumChannels();
+                break;
+            }
+    }
 
     // feed the analyzer
     {
@@ -1300,6 +1326,17 @@ void ModSynthAudioProcessor::fxDistortion (float* L, float* R, int n, bool stere
         if (stereo)
             R[i] = R[i] * (1.0f - mixv) + Fx::shape (dsType, R[i] * g) * Fx::wetScale * mixv;
     }
+}
+
+// Empties every effect's memory (used when something invalid reached the output).
+void ModSynthAudioProcessor::clearFx()
+{
+    chorus.clear();
+    phaser.reset();
+    eq.clear();
+    for (auto& b : delayBuf) std::fill (b.begin(), b.end(), 0.0f);
+    delayLp = { 0.0f, 0.0f };
+    reverb.reset();
 }
 
 // ping-pong delay (free time in ms, or tempo-synced)

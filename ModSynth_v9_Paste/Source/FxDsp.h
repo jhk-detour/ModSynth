@@ -27,6 +27,11 @@ struct ChorusFx
         ph = 0.0f;
     }
 
+    void clear()
+    {
+        for (auto& b : buf) std::fill (b.begin(), b.end(), 0.0f);
+    }
+
     float tap (const std::vector<float>& b, float delaySamples) const
     {
         float rp = (float) w - delaySamples;
@@ -142,6 +147,12 @@ struct EqFx
             for (auto& x : ch) x.reset();
         }
         cLow = cMid = cFreq = cHigh = 1.0e9f;
+    }
+
+    void clear()
+    {
+        for (auto& ch : f)
+            for (auto& x : ch) x.reset();
     }
 
     void update (float low, float mid, float freq, float high)
